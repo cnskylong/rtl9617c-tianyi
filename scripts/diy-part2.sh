@@ -186,4 +186,54 @@ if [ -f "$OSREL_TPL" ]; then
   echo "✅ os-release 已同步"
 fi
 
+# ============================================
+KERN_CFG="target/linux/taurus/config-6.18"
+if [ -f "$KERN_CFG" ]; then
+  for opt in \
+    'CONFIG_DEBUG_INFO=y' \
+    'CONFIG_DEBUG_INFO_BTF=y' \
+    'CONFIG_CGROUP_BPF=y' \
+    'CONFIG_NET_NS=y' \
+    'CONFIG_NETFILTER_NETLINK_QUEUE=m' \
+    'CONFIG_NFT_QUEUE=m' \
+    'CONFIG_VETH=m'; do
+    key="${opt%%=*}"
+    sed -i "/^${key}[= ]/d; /^# ${key} is not set/d" "$KERN_CFG"
+    echo "$opt" >> "$KERN_CFG"
+  done
+  grep -q '^CONFIG_DEBUG_INFO_BTF=y' "$KERN_CFG" || { echo "::error::内核 BTF 配置写入失败"; exit 1; }
+  echo "✅ taurus/config-6.18 已补齐 BTF / CGROUP_BPF / NFQUEUE / VETH"
+else
+  echo "::error::未找到 $KERN_CFG，无法开启内核 BTF"
+  exit 1
+fi
+
+# 自带 BTF 的内核用 vmlinux-btf-builtin 满足 honk 依赖；
+# 显式关闭需要精确匹配 25.12.7 / 6.12.122 内核的实体 vmlinux-btf 包。
+if [ -f .config ]; then
+  sed -i '/^CONFIG_PACKAGE_vmlinux-btf=/d; /^# CONFIG_PACKAGE_vmlinux-btf is not set/d' .config
+  echo '# CONFIG_PACKAGE_vmlinux-btf is not set' >> .config
+fi
+
+# 刷机后默认不自动启用 honk：需先到 LuCI 服务 → Honk 配置订阅/节点再启动，
+# 避免无配置启动接管全部流量导致失联。
+mkdir -p files/etc/uci-defaults
+cat > files/etc/uci-defaults/zz-honk-disable <<'UCI_EOF'
+#!/bin/sh
+[ -f /etc/config/honk ] && uci -q set honk.config.enabled=0
+uci -q commit honk 2>/dev/null || true
+rm -f /etc/uci-defaults/zz-honk-disable
+exit 0
+UCI_EOF
+chmod 0755 files/etc/uci-defaults/zz-honk-disable
+
+# sysupgrade 保留清单：时间控制与 honk 配置、rtp2httpd 播放列表
+SYSUP_CONF="package/base-files/files/etc/sysupgrade.conf"
+if [ -f "$SYSUP_CONF" ]; then
+  for keep in /etc/config/timecontrol /etc/timecontrol_quota.json /etc/honk/ /etc/rtp2httpd.conf /etc/rtp2httpd/; do
+    grep -qxF "$keep" "$SYSUP_CONF" || echo "$keep" >> "$SYSUP_CONF"
+  done
+  echo "✅ sysupgrade.conf 已补全时间控制/honk/rtp2httpd 保留路径"
+fi
+
 echo "🎉 diy-part2.sh 完成 (author=$FW_AUTHOR)"

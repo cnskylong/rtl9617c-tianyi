@@ -16,9 +16,10 @@
 ## 内置插件
 
 - **RTL9617C 专属**：PON/ONU 管理、PE 协处理器看板、智能硬件流控 v2（含 VPN 硬件加速、流量镜像、防火墙）、Wi-Fi 6 WFO、FTTR
-- **代理插件**：`luci-app-ssr-plus`（SSR Plus 最新版 v198.8，来自 [fw876/helloworld](https://github.com/fw876/helloworld) dev 分支）+ `luci-app-openclash` 的 **LuCI 界面已内置**
+- **代理插件**：`honk` + `luci-app-honk`（daeuniverse eBPF 透明代理，含 Doona 内置面板）；已移除原 `luci-app-ssr-plus`（SSR Plus 全套核心）与 `luci-app-openclash`
+- **上网时间控制**：`luci-app-timecontrol`（TimouL v4.0.2，中文界面，支持静态 IP/按设备禁止时段、每日时长配额、立即掐断，`tc-temp-allow` 临时放行）
 
-> **SSR Plus 的代理核心已全部编译进固件**：Xray-core、Mihomo（Clash）、Shadowsocks-Rust（sslocal/ssserver）、ShadowsocksR-libev（ssr-local/ssr-redir/ssr-server）、ChinaDNS-NG、MosDNS、Shadow-TLS、NaiveProxy、Simple-Obfs、v2ray-plugin、3proxy（HTTP 代理）、ipt2socks、microsocks、dns2tcp、v2ray-geoip/geosite。刷机后开箱即用，无需再下载核心（仅 `kcptun-client` 无可用源码包未编入）。OpenClash 仍只装界面，clash 核心需自行下载。
+> 内核编译期已启用 `CONFIG_DEBUG_INFO_BTF=y` 及 eBPF/NFQUEUE/VETH 相关选项，自带 `/sys/kernel/btf/vmlinux`，由 `vmlinux-btf-builtin` 满足 honk 依赖。honk 默认不自动启动：刷机后先到「服务 → Honk」配置订阅/节点并运行系统检查，再启用；时间控制配置与 honk 配置均列入 sysupgrade 保留清单。
 
 ## 怎么编译
 

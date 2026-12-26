@@ -1,6 +1,8 @@
 #!/bin/bash
 # ================================================
-# diy-part1.sh —— 拉取可选 LuCI 插件与 SSR Plus 核心包源码
+# diy-part1.sh —— 拉取 honk 源码并部署上网时间控制插件
+# 已移除：luci-app-openclash、fw876/helloworld（SSR Plus 全套代理核心）
+#
 # 运行目录：上游源码根目录；时机：feeds install 之后、加载 .config 之前
 #
 # 本仓库固定拉取：
@@ -22,8 +24,8 @@ PKG_DIR="package/custom"
 mkdir -p "$PKG_DIR"
 
 # name|repo|branch|subdir(可空)
+# 原 luci-app-openclash 已移除；不再拉取第三方代理界面
 PLUGINS="
-luci-app-openclash|https://github.com/vernesong/OpenClash|master|luci-app-openclash
 "
 
 clone() {
@@ -80,66 +82,36 @@ EOF
 # 旧 linkease/ddnsto-openwrt 已停止维护（0.3.x 二进制不可用、界面英文且缺少
 # 新功能），不再从该仓库拉取，也不再改写二进制版本/下载源。
 
-# ---- SSR Plus（fw876/helloworld dev 分支）----
-# 上游固定 feeds 已有部分核心（xray-core / shadowsocks-rust / mosdns /
-# chinadns-ng / shadow-tls / naiveproxy / simple-obfs / v2ray-plugin /
-# 3proxy / ipt2socks / microsocks / dns2tcp / v2ray-geodata），但
-# mihomo / shadowsocksr-libev / lua-neturl / luci-app-ssr-plus 只在
-# helloworld 里，且 helloworld 的 xray-core、shadowsocks-rust、mosdns、
-# v2ray-plugin 版本更新，所以统一用 helloworld 的版本。
-#
-# 做法：把 helloworld 所需包目录直接拷到 package/custom/<包名>。
-# 若上游 feeds 已有同名包（xray-core 等），则先删掉 feeds 里的同名目录，
-# 避免 Kconfig 重名；不整仓库索引，避免 30 多个包引入冲突 Kconfig。
-HELLOWORLD_DIR="$PKG_DIR/helloworld-feed"
-if [ ! -d "$HELLOWORLD_DIR/luci-app-ssr-plus" ]; then
-  rm -rf "$HELLOWORLD_DIR"
-  if git clone --depth 1 -b dev https://github.com/fw876/helloworld.git "$HELLOWORLD_DIR" >/dev/null 2>&1; then
-    echo "✅ helloworld feed -> $HELLOWORLD_DIR ($(git -C "$HELLOWORLD_DIR" rev-parse --short HEAD 2>/dev/null))"
+# ---- honk 源码（daeuniverse/openwrt-packages 的 honk/Makefile 要求 ./src）----
+HONK_PKG_DIR="feeds/daeuniverse/honk"
+HONK_TAG="${HONK_TAG:-v0.1.0-beta.8}"
+if [ -f "$HONK_PKG_DIR/Makefile" ]; then
+  if [ ! -f "$HONK_PKG_DIR/src/Cargo.toml" ]; then
+    rm -rf "$HONK_PKG_DIR/src"
+    if git clone --depth 1 -b "$HONK_TAG" https://github.com/daeuniverse/honk.git "$HONK_PKG_DIR/src" >/dev/null 2>&1; then
+      echo "✅ honk 源码 -> $HONK_PKG_DIR/src ($HONK_TAG)"
+    else
+      echo "::error::honk 源码拉取失败，编译将失败"
+      exit 1
+    fi
   else
-    echo "::warning::helloworld 拉取失败，跳过"
+    echo "跳过 honk：源码已存在"
   fi
 else
-  echo "跳过 helloworld：已存在"
+  echo "::error::未找到 feeds/daeuniverse/honk/Makefile，请检查 daeuniverse feed"
+  exit 1
 fi
 
-# 所需包目录（其余 helloworld 包不安装，避免 Kconfig 冲突）
-HELLOWORLD_PKGS="
-luci-app-ssr-plus
-xray-core
-mihomo
-shadowsocks-rust
-shadowsocksr-libev
-chinadns-ng
-mosdns
-shadow-tls
-naiveproxy
-simple-obfs
-v2ray-plugin
-lua-neturl
-dns2tcp
-ipt2socks
-microsocks
-"
-
-# 逐包拷贝到 package/custom（保留 Makefile 之外的 patches/、src/、files/）
-for pkg in $HELLOWORLD_PKGS; do
-  if [ -d "$HELLOWORLD_DIR/$pkg" ] && [ -f "$HELLOWORLD_DIR/$pkg/Makefile" ]; then
-    # 上游 feeds 已有同名包时，去掉 package/feeds/*/<pkg> 链接。
-    # OpenWrt 扫描阶段 package/custom/<pkg> 会覆盖 feeds 同名包（scan.awk 的
-    # override 机制：非 feeds 前缀的同名包优先），因此保留 feeds 实体目录不动，
-    # 以免 feeds 里其它包的依赖找不到源码。
-    rm -rf "package/feeds"/*/"$pkg" 2>/dev/null || true
-    rm -rf "$PKG_DIR/$pkg"
-    cp -r "$HELLOWORLD_DIR/$pkg" "$PKG_DIR/$pkg"
-  else
-    echo "::warning::helloworld 缺少包目录 $pkg"
-  fi
-done
-echo "✅ helloworld 核心包已拷贝到 $PKG_DIR"
-
-# helloworld 克隆目录里的 .git 对编译无用，删掉避免被扫描/占空间
-rm -rf "$HELLOWORLD_DIR/.git" 2>/dev/null || true
+# ---- 上网时间控制（TimouL v4.0.2，随本仓库提供，已内嵌中文与 tc-temp-allow）----
+TC_SRC="$GITHUB_WORKSPACE/package/custom/luci-app-timecontrol"
+if [ -f "$TC_SRC/Makefile" ]; then
+  rm -rf "$PKG_DIR/luci-app-timecontrol"
+  cp -r "$TC_SRC" "$PKG_DIR/luci-app-timecontrol"
+  echo "✅ luci-app-timecontrol -> $PKG_DIR/luci-app-timecontrol"
+else
+  echo "::error::未找到 $TC_SRC/Makefile"
+  exit 1
+fi
 
 # ---- QModem：整个仓库作为 feed 拉取（多包子目录结构）----
 QMODEM_DIR="$PKG_DIR/qmodem-feed"
@@ -171,4 +143,4 @@ else
   echo "::warning::未找到 $RUST_MK，跳过 rust 修复"
 fi
 
-echo "diy-part1.sh 完成（openclash 界面 + helloworld/SSR Plus 全核心 + QModem + rust 修复）"
+echo "diy-part1.sh 完成（honk 源码 + 上网时间控制 + QModem + rust 修复）"
