@@ -102,6 +102,23 @@ else
   exit 1
 fi
 
+# 修复 honk v0.1.0-beta.8 的 Cargo workspace 清单冲突：
+# crates/honk-outbound 与 crates/honk-core 都声明 honk-ebpf-common =
+# { workspace = true, default-features = false }，但根 Cargo.toml 的
+# [workspace.dependencies] 未声明 default-features，新版 cargo 报
+# "`default-features = false` cannot override workspace's `default-features`"。
+# 在根依赖显式补 default-features = false（两个下游 crate 的意图一致）。
+HONK_CARGO="$HONK_PKG_DIR/src/Cargo.toml"
+if [ -f "$HONK_CARGO" ]; then
+  sed -i 's|^honk-ebpf-common = { path = "crates/honk-ebpf-common" }$|honk-ebpf-common = { path = "crates/honk-ebpf-common", default-features = false }|' "$HONK_CARGO"
+  if grep -q 'honk-ebpf-common = { path = "crates/honk-ebpf-common", default-features = false }' "$HONK_CARGO"; then
+    echo "✅ honk Cargo.toml 已补 default-features = false"
+  else
+    echo "::error::honk Cargo.toml 补丁未生效"
+    exit 1
+  fi
+fi
+
 # ---- 上网时间控制（TimouL v4.0.2，随本仓库提供，已内嵌中文与 tc-temp-allow）----
 TC_SRC="$GITHUB_WORKSPACE/package/custom/luci-app-timecontrol"
 if [ -f "$TC_SRC/Makefile" ]; then
