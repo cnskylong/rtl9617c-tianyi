@@ -112,7 +112,7 @@ jobs:
           sudo -E apt-get -yqq purge firefox snapd 2>/dev/null || true
           sudo swapoff -a 2>/dev/null || true
           sudo rm -f /swapfile
-          sudo fallocate -l 8G /swapfile
+          sudo fallocate -l 16G /swapfile
           sudo chmod 600 /swapfile
           sudo mkswap /swapfile && sudo swapon /swapfile
           sudo -E apt-get -yqq update
@@ -441,7 +441,7 @@ jobs:
 
       - name: Save build_dir cache
         if: >-
-          ${{ !cancelled() && steps.compile.outputs.status == 'success'
+          ${{ !cancelled() && steps.toolchain.outcome == 'success'
               && steps.builddir-restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         continue-on-error: true
